@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset='UTF-8'>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Gudang Rawmat Online Sync</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    
+    <style>
+        :root {
+            --bg-body: #f3f4f6;
+            --bg-card: #ffffff;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --text-main: #1f2937;
+            --text-muted: #6b7280;
+            --border-color: #e5e7eb;
+            
+            --status-empty: #ecfdf5;
+            --status-empty-border: #a7f3d0;
+            --status-partial: #fffbeb;
+            --status-partial-border: #fde68a;
+            --status-full: #fef2f2;
+            --status-full-border: #fca5a5;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 24px;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+        }
+
+        .container {
+            max-width: 1440px;
+            margin: 0 auto;
+        }
+
+        .header-frame {
+            background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+            color: #ffffff;
+            padding: 30px 20px;
+            border-radius: 16px;
+            text-align: center;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 25px -5px rgba(37, 99, 235, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            position: relative;
+        }
+
+        .header-frame h2 {
+            margin: 0;
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+
+        .header-frame p {
+            margin: 8px 0 0 0;
+            font-size: 14px;
+            color: #93c5fd;
+        }
+
+        /* Status Koneksi Realtime */
+        #sync-status {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            font-size: 11px;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 4px 10px;
+            border-radius: 20px;
+            color: #a7f3d0;
+        }
+
+        .card {
+            background: var(--bg-card);
+            padding: 20px;
+            margin-bottom: 24px;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            border: 1px solid var(--border-color);
+        }
+
+        form {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        form input, form select, form button {
+            padding: 10px 16px;
+            font-size: 14px;
+            border-radius: 8px;
+            border: 1px solid #d1d5db;
+            outline: none;
+        }
+
+        form input:focus, form select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+        }
+
+        #c { flex: 2; min-width: 200px; text-transform: uppercase; }
+        #q { flex: 1; min-width: 100px; }
+        #r { min-width: 140px; cursor: pointer; }
+
+        form button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 10px 24px;
+        }
+
+        form button:hover { background-color: var(--primary-hover); }
+
+        .search-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+
+        #search { padding: 8px 14px; border-radius: 6px; border: 1px solid #d1d5db; }
+        #info { display: flex; gap: 12px; font-size: 13px; font-weight: 600; }
+
+        .stat-badge { padding: 4px 12px; border-radius: 20px; }
+        .stat-badge.emp { background: var(--status-empty); color: #065f46; border: 1px solid var(--status-empty-border); }
+        .stat-badge.part { background: var(--status-partial); color: #92400e; border: 1px solid var(--status-partial-border); }
+        .stat-badge.full { background: var(--status-full); color: #991b1b; border: 1px solid var(--status-full-border); }
+
+        .table-container { overflow-x: auto; max-height: 280px; border: 1px solid var(--border-color); border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th { background-color: #f9fafb; color: var(--text-muted); font-weight: 600; padding: 12px 16px; position: sticky; top: 0; border-bottom: 1px solid var(--border-color); text-align: center; }
+        td { padding: 12px 16px; border-bottom: 1px solid var(--border-color); text-align: center; }
+        tr:hover td { background-color: #f9fafb; }
+
+        td button {
+            background: transparent; color: var(--danger); border: 1px solid var(--danger);
+            padding: 4px 10px; border-radius: 6px; cursor: pointer; font-weight: 600;
+        }
+        td button:hover { background: var(--danger); color: white; }
+
+        #map { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+        .rak { border-radius: 10px; border: 1px solid var(--border-color); background: #ffffff; overflow: hidden; transition: transform 0.2s; }
+        .rak:hover { transform: translateY(-2px); }
+        .rak-header { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; }
+        .rak-slots-container { padding: 6px; display: flex; flex-direction: column; gap: 4px; background-color: #f9fafb; }
+        
+        .slot-row { padding: 6px 8px; border-radius: 6px; font-size: 11px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border-color); background: #ffffff; }
+        .slot-row.filled { background-color: #eff6ff; border-color: #bfdbfe; }
+        .slot-title-line { display: flex; justify-content: space-between; align-items: center; }
+        .slot-code { font-weight: 700; color: #1e40af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+        .slot-no { font-weight: bold; color: var(--text-muted); font-size: 10px; }
+        .slot-details { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); border-top: 1px dashed #e5e7eb; padding-top: 2px; margin-top: 2px; }
+        .slot-row.empty { color: #d1d5db; text-align: center; border-style: dashed; background: #fdfdfd; padding: 8px; }
+
+        @media (max-width: 640px) {
+            form { flex-direction: column; align-items: stretch; }
+            .search-bar { flex-direction: column; align-items: stretch; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-frame">
+        <h2>Stock Gudang Rawmat Online</h2>
+        <p>Sistem Manajemen Pallet & Real-time Cloud Sync</p>
+        <span id="sync-status">🔄 Menghubungkan cloud...</span>
+    </div>
+
+    <div class="card">
+        <form id="f">
+            <input type="date" id="t" required>
+            <input id="c" placeholder="Code RM" list="code-list" required>
+            <input id="q" type="number" placeholder="Qty KG" list="qty-list" required>
+            <select id="r"></select>
+            <button type="submit">Simpan</button>
+        </form>
+    </div>
+
+    <datalist id="code-list"></datalist>
+    <datalist id="qty-list"></datalist>
+
+    <div class="card">
+        <div class="search-bar">
+            <div>Cari: <input id="search" onkeyup="draw()" placeholder="Ketik Code RM..."></div>
+            <div id="info"></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Code</th>
+                        <th>Qty</th>
+                        <th>Pallet</th>
+                        <th>Slot</th>
+                        <th>X</th>
+                    </tr>
+                </thead>
+                <tbody id="tb"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div id="map"></div>
+    </div>
+</div>
+
+<script>
+    // ===================================================================
+    // KOTAK TEMPAT MENARUH URL DATABASE FIREBASE ANDA:
+    // ===================================================================
+    
+    const firebaseConfig = {
+        databaseURL: "https://gudang-rawmat-default-rtdb.asia-southeast1.firebasedatabase.app/"
+    };
+    
+    // ===================================================================
+
+    // Inisialisasi Firebase
+    firebase.initializeApp(firebaseConfig);
+    const dbRef = firebase.database().ref("stock_gudang");
+
+    // Membuat Dropdown Pallet (A01-A46 dan B01-B48)
+    for(let i=1; i<=46; i++) r.innerHTML += `<option value="A${String(i).padStart(2,'0')}">Pallet A${String(i).padStart(2,'0')}</option>`;
+    for(let i=1; i<=48; i++) r.innerHTML += `<option value="B${String(i).padStart(2,'0')}">Pallet B${String(i).padStart(2,'0')}</option>`;
+
+    let d = []; 
+
+    document.getElementById('t').valueAsDate = new Date();
+
+    // Mengambil data real-time langsung dari Firebase Cloud
+    dbRef.on('value', snapshot => {
+        const cloudData = snapshot.val();
+        d = cloudData ? Object.values(cloudData) : [];
+        localStorage.stock = JSON.stringify(d);
+        
+        document.getElementById('sync-status').innerHTML = "🟢 Cloud Terhubung & Sinkron";
+        document.getElementById('sync-status').style.color = "#a7f3d0";
+        draw();
+    }, error => {
+        document.getElementById('sync-status').innerHTML = "🔴 Gagal Sinkron Cloud";
+        document.getElementById('sync-status').style.color = "#fca5a5";
+    });
+
+    f.onsubmit = e => {
+        e.preventDefault();
+        let rk = r.value, n = d.filter(x => x.r == rk).length;
+        if(n >= 4) { alert('Pallet penuh'); return; }
+        
+        let newData = {
+            id: 'id_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4), 
+            t: t.value,
+            c: c.value.toUpperCase().trim(),
+            q: q.value,
+            r: rk,
+            s: n + 1
+        };
+        
+        firebase.database().ref("stock_gudang/" + newData.id).set(newData);
+        f.reset();
+        document.getElementById('t').valueAsDate = new Date(); 
+    };
+
+    function slotClick(rk) {
+        let isi = d.filter(x => x.r == rk);
+        if(isi.length == 0) { alert('Pallet ' + rk + ' kosong'); return; }
+        let txt = 'Pallet ' + rk + '\n';
+        isi.forEach(x => txt += 'Slot ' + x.s + ': ' + x.c + ' (' + x.q + ' KG)\n');
+        alert(txt);
+    }
+
+    function delx(idData, indexLokal) {
+        if(confirm("Hapus baris data stock ini?")) {
+            let targetData = d[indexLokal];
+            if(!targetData) return;
+
+            firebase.database().ref("stock_gudang/" + (targetData.id || idData)).remove().then(() => {
+                let sisaData = d.filter((x, idx) => idx !== indexLokal);
+                let m = {};
+                sisaData.forEach(x => {
+                    if(!m[x.r]) m[x.r] = 1;
+                    let slotBaru = m[x.r]++;
+                    if(x.s !== slotBaru) {
+                        firebase.database().ref("stock_gudang/" + x.id + "/s").set(slotBaru);
+                    }
+                });
+            });
+        }
+    }
+
+    function formatTglSingkat(tglStr) {
+        if(!tglStr) return '';
+        let p = tglStr.split('-');
+        return p.length === 3 ? `${p[2]}/${p[1]}` : tglStr;
+    }
+
+    function updateAutoSuggestions() {
+        let codeListElement = document.getElementById('code-list');
+        codeListElement.innerHTML = '';
+        let uniqueCodes = [...new Set(d.map(x => x.c))].sort();
+        uniqueCodes.forEach(codeVal => { codeListElement.innerHTML += `<option value="${codeVal}"></option>`; });
+
+        let qtyListElement = document.getElementById('qty-list');
+        qtyListElement.innerHTML = '';
+        let uniqueQtys = [...new Set(d.map(x => x.q))].sort((x, y) => x - y);
+        uniqueQtys.forEach(qtyValue => { qtyListElement.innerHTML += `<option value="${qtyValue}"></option>`; });
+    }
+
+    function draw() {
+        updateAutoSuggestions();
+
+        tb.innerHTML = '';
+        let k = search.value.toUpperCase().trim();
+        d.forEach((x, i) => {
+            if(k && !x.c.includes(k)) return;
+            tb.innerHTML += `
+                <tr>
+                    <td>${x.t}</td>
+                    <td style="font-weight: 600; color: #1e40af;">${x.c}</td>
+                    <td>${x.q} KG</td>
+                    <td><strong>${x.r}</strong></td>
+                    <td>Slot ${x.s}</td>
+                    <td><button onclick="delx('${x.id}', ${i})">X</button></td>
+                </tr>`;
+        });
+
+        map.innerHTML = '';
+        let full = 0, emp = 0, part = 0, a = [];
+        for(let i=1; i<=46; i++) a.push('A' + String(i).padStart(2,'0'));
+        for(let i=1; i<=48; i++) a.push('B' + String(i).padStart(2,'0'));
+
+        a.forEach(z => {
+            let isiPallet = d.filter(x => x.r == z);
+            let n = isiPallet.length;
+            
+            let headerBg = '', headerText = '', rakBorderColor = '';
+            if(n == 0) {
+                headerBg = '#d1fae5'; headerText = '#065f46'; rakBorderColor = varName('--status-empty-border'); emp++;
+            } else if(n == 4) {
+                headerBg = '#fee2e2'; headerText = '#991b1b'; rakBorderColor = varName('--status-full-border'); full++;
+            } else {
+                headerBg = '#fef3c7'; headerText = '#92400e'; rakBorderColor = varName('--status-partial-border'); part++;
+            }
+
+            let rakHtml = `
+                <div class="rak" onclick="slotClick('${z}')" style="cursor:pointer; border-color: ${rakBorderColor};" title="Klik rincian Pallet ${z}">
+                    <div class="rak-header" style="background: ${headerBg}; color: ${headerText};">
+                        <span>PL-${z}</span>
+                        <span>${n}/4</span>
+                    </div>
+                    <div class="rak-slots-container">
+            `;
+
+            for(let slotNum = 1; slotNum <= 4; slotNum++) {
+                let dataSlot = isiPallet.find(x => x.s == slotNum);
+                if(dataSlot) {
+                    rakHtml += `
+                        <div class="slot-row filled">
+                            <div class="slot-title-line">
+                                <span class="slot-code">${dataSlot.c}</span>
+                                <span class="slot-no">S${slotNum}</span>
+                            </div>
+                            <div class="slot-details">
+                                <span>⚖️ ${dataSlot.q} KG</span>
+                                <span>📅 ${formatTglSingkat(dataSlot.t)}</span>
+                            </div>
+                        </div>`;
+                } else {
+                    rakHtml += `<div class="slot-row empty">Slot ${slotNum} Blank</div>`;
+                }
+            }
+
+            rakHtml += `</div></div>`;
+            map.innerHTML += rakHtml;
+        });
+
+        info.innerHTML = `
+            <span class="stat-badge emp">🟢 Kosong: ${emp}</span>
+            <span class="stat-badge part">🟡 Terisi: ${part}</span>
+            <span class="stat-badge full">🔴 Penuh: ${full}</span>
+        `;
+    }
+
+    function varName(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+    if(localStorage.stock) { d = JSON.parse(localStorage.stock); draw(); }
+</script>
+
+</body>
+</html>
